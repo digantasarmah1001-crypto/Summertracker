@@ -451,7 +451,7 @@ function playTrack() {
   const p = audio.play(); if (p && p.catch) p.catch(() => {});
   if ('mediaSession' in navigator) {
     try {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: `Rest · ends ${fmtTime(timer.end)}`, artist: timer.label, album: 'Summer Shred', artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
+      navigator.mediaSession.metadata = new MediaMetadata({ title: `Rest · ends ${fmtTime(timer.end)}`, artist: timer.label, album: 'Summer Shred', artwork: [{ src: 'icons/icon-512-v2.png', sizes: '512x512', type: 'image/png' }] });
       navigator.mediaSession.setActionHandler('pause', () => stopTimer());
       navigator.mediaSession.setActionHandler('stop', () => stopTimer());
       navigator.mediaSession.setActionHandler('play', () => {});
@@ -498,7 +498,7 @@ async function askNotif() {
 }
 async function notify(title, body, opts = {}) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'rest', renotify: true, ...opts }); }
+  try { const reg = await navigator.serviceWorker.ready; await reg.showNotification(title, { body, icon: 'icons/icon-192-v2.png', badge: 'icons/icon-192-v2.png', tag: 'rest', renotify: true, ...opts }); }
   catch (e) { try { new Notification(title, { body }); } catch (e2) {} }
 }
 function notifyStart() { if (timer) notify(`Resting · back at ${fmtTime(timer.end)}`, `${timer.label}. ${timer.q}`, { silent: true }); }
