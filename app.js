@@ -165,6 +165,7 @@ function doneCount(L) { if (!L || !L.ex) return 0; return Object.values(L.ex).re
 
 /* ---------- state ---------- */
 let tab = 'today';
+const openInfo = new Set();
 let selDay = todayISO();
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
 let calSel = todayISO();
@@ -216,12 +217,13 @@ function viewToday() {
     return h + '</div>';
   }
   // session bar
+  const planned = S.ex.reduce((t, ex) => t + planSets(ex, s), 0);
   if (!L || !L.start) {
     h += `<button class="btn block" data-act="start">Start session</button><p class="note" style="text-align:center">Starts the clock and keeps your screen awake.</p>`;
   } else if (!L.end) {
-    h += `<div class="sessbar"><div><div class="note">Session running since ${fmtTime(L.start)}</div><div class="mono" id="sessClock">${hms((Date.now() - L.start) / 1000)}</div></div><button class="btn dark" data-act="finish">Finish</button></div>`;
+    h += `<div class="sessbar"><div><div class="note">Started ${fmtTime(L.start)} · <span class="prog">${doneCount(L)}/${planned} sets</span></div><div class="mono" id="sessClock">${hms((Date.now() - L.start) / 1000)}</div></div><button class="btn" data-act="finish">Finish</button></div>`;
   } else {
-    h += `<div class="sessbar"><div><div class="note">Done ${fmtTime(L.start)}–${fmtTime(L.end)}</div><div class="mono">${Math.round((L.end - L.start) / 60000)} min · ${doneCount(L)} sets</div></div><button class="btn ghost" data-act="reopen">Reopen</button></div>`;
+    h += `<div class="card row" style="justify-content:space-between"><div><div class="note">Done ${fmtTime(L.start)}–${fmtTime(L.end)}</div><div class="mono" style="font-size:20px;font-weight:600">${Math.round((L.end - L.start) / 60000)} min · ${doneCount(L)} sets</div></div><button class="btn ghost" data-act="reopen">Reopen</button></div>`;
   }
   S.ex.forEach((ex, i) => {
     const kk = exKey(ex.n); const n = planSets(ex, s);
@@ -229,23 +231,25 @@ function viewToday() {
     const rows = Math.max(n, logged.length);
     const last = lastFor(ex.n, s);
     const alldone = logged.length >= n && logged.slice(0, n).every(x => x.done);
-    h += `<article class="ex${alldone ? ' alldone' : ''}"><div class="exh"><span class="exnum">${i + 1}</span><div><h3 class="exn">${esc(ex.n)}</h3>
-      <div class="ext">${n} × ${esc(Array.isArray(ex.reps) ? 'top set 4–6, then 6–8' : ex.reps)} · ${esc(ex.rir)} left · rest ${mmss(ex.rest)}</div></div></div>`;
-    if (ex.tip) h += `<div class="swap">${esc(ex.tip)}</div>`;
-    if (last) h += `<div class="last">Last time (${last.date.slice(5)}): ${last.sets.map(x => `${x.w || 0}×${x.r || 0}`).join(', ')}</div>`;
-    h += `<div class="swap">Swap: ${esc(ex.swap)}</div><div class="sets">`;
+    const open = openInfo.has(i);
+    const reps = Array.isArray(ex.reps) ? 'top 4–6, then 6–8' : ex.reps;
+    h += `<article class="ex${alldone ? ' alldone' : ''}"><div class="exh"><span class="exnum">${alldone ? '✓' : i + 1}</span><div class="exinfo"><h3 class="exn">${esc(ex.n)}</h3>
+      <div class="ext">${n} × ${esc(reps)} · rest ${mmss(ex.rest)} · ${esc(ex.rir)} left</div></div>
+      <button class="infob" data-act="info" data-ex="${i}" aria-expanded="${open}" aria-label="Tips and swap">i</button></div>`;
+    if (open) h += `<div class="exmore">${ex.tip ? `<div>${esc(ex.tip)}</div>` : ''}<div><b>Swap</b>${esc(ex.swap)}</div>${last ? `<div><b>Last</b>${last.date.slice(8)}/${last.date.slice(5, 7)}: ${last.sets.map(x => `${x.w || 0}×${x.r || 0}`).join(', ')}</div>` : '<div><b>Last</b>nothing logged yet</div>'}</div>`;
+    h += `<div class="sets"><div class="sethead"><span>Set</span><span>kg</span><span>Reps</span><span>Done</span></div>`;
     for (let j = 0; j < rows; j++) {
       const v = logged[j] || {}; const lp = last && last.sets[j];
       const isTop = Array.isArray(ex.reps) && j === 0;
       h += `<div class="set${v.done ? ' done' : ''}${isTop ? ' top' : ''}" data-ex="${i}" data-set="${j}">
-        <div class="lab">${isTop ? 'TOP' : 'SET'}<b>${j + 1}</b></div>
-        <input inputmode="decimal" aria-label="Weight in kg, set ${j + 1}" placeholder="${lp ? esc(lp.w) : 'kg'}" value="${esc(v.w ?? '')}" data-f="w">
+        <div class="lab">${isTop ? 'T' : j + 1}</div>
+        <input inputmode="decimal" aria-label="Weight in kg, set ${j + 1}" placeholder="${lp ? esc(lp.w) : '–'}" value="${esc(v.w ?? '')}" data-f="w">
         <input inputmode="numeric" aria-label="Reps, set ${j + 1}" placeholder="${esc(repsLabel(ex, j).replace('TOP ', ''))}" value="${esc(v.r ?? '')}" data-f="r">
         <button class="tick" data-act="tick" aria-label="Mark set ${j + 1} done">✓</button></div>`;
     }
-    h += `</div><button class="addset" data-act="addset" data-ex="${i}">+ add a set</button></article>`;
+    h += `</div><button class="addset" data-act="addset" data-ex="${i}">+ set</button></article>`;
   });
-  if (L && L.start && !L.end) h += `<button class="btn dark block" data-act="finish" style="margin-top:8px">Finish session</button>`;
+  if (L && L.start && !L.end && planned && doneCount(L) >= planned) h += `<button class="btn dark block" data-act="finish" style="margin-top:8px">All sets done · Finish</button>`;
   return h + '</div>';
 }
 
@@ -383,7 +387,7 @@ function act(a, b) {
     unlockAudio();
     const r = b.closest('.set'); const i = +r.dataset.ex, j = +r.dataset.set; const s = setRef(i, j);
     r.querySelectorAll('input').forEach(inp => s[inp.dataset.f] = inp.value.trim());
-    if (!s.w && r.querySelector('[data-f=w]').placeholder !== 'kg') s.w = r.querySelector('[data-f=w]').placeholder;
+    { const ph = r.querySelector('[data-f=w]').placeholder; if (!s.w && ph !== '–') s.w = ph; }
     if (!s.r) s.r = String(parseInt(r.querySelector('[data-f=r]').placeholder) || '');
     s.done = !s.done;
     const l = getLog(selDay); if (!l.start) { l.start = Date.now(); wake(true); }
@@ -391,6 +395,7 @@ function act(a, b) {
     if (s.done) { const ex = SESS[sessFor(selDay)].ex[i]; startTimer(ex.rest, ex.n); }
     render();
   }
+  else if (a === 'info') { const i = +b.dataset.ex; openInfo.has(i) ? openInfo.delete(i) : openInfo.add(i); render(); }
   else if (a === 'addset') { const i = +b.dataset.ex; const ex = SESS[sessFor(selDay)].ex[i]; const k = exKey(ex.n); const l = getLog(selDay); const n = Math.max(planSets(ex, selDay), (l.ex[k] || []).length); setRef(i, n); save(); render(); }
   else if (a === 'savebody') {
     const kg = parseFloat($('#bkg').value.replace(',', '.')); const w = parseFloat($('#bw').value.replace(',', '.'));
@@ -430,7 +435,7 @@ function timerWav(sec, withSound) {
   w(0, 'RIFF'); v.setUint32(4, 36 + total, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, total, true);
   const d = new Uint8Array(buf, 44);
-  for (let i = 0; i < total; i++) d[i] = 128 + ((i & 64) ? 1 : 0); // near-silent, keeps the track alive
+  d.fill(128); // true silence until the countdown beeps
   if (withSound) {
     const tone = (t0, dur, f, amp) => { const a = Math.floor(t0 * sr), n = Math.floor(dur * sr); for (let i = 0; i < n && a + i < total; i++) { if (a + i < 0) continue; const env = Math.min(1, i / 80, (n - i) / 200); d[a + i] = 128 + Math.round(amp * env * Math.sin(2 * Math.PI * f * i / sr)); } };
     [3, 2, 1].forEach(k => { if (sec - k >= 0) tone(sec - k, .14, 880, 70); });
@@ -467,7 +472,7 @@ function stopTimer(finished) {
   $('#mini').hidden = true; $('#full').hidden = true;
   if ('mediaSession' in navigator) try { navigator.mediaSession.metadata = null; } catch (e) {}
 }
-function showFull(on) { $('#full').hidden = !on; $('#mini').hidden = on || !timer; if (timer) { $('#fullLbl').textContent = timer.label; $('#fullQ').textContent = timer.q; } }
+function showFull(on) { drawPresets(); $('#full').hidden = !on; $('#mini').hidden = on || !timer; if (timer) { $('#fullLbl').textContent = timer.label; $('#fullQ').textContent = timer.q; } }
 function loop() {
   clearTimeout(tickH); if (!timer) return;
   const left = (timer.end - Date.now()) / 1000;
@@ -486,8 +491,10 @@ $('#tMinus').onclick = () => adjust(-15);
 $('#tSkip').onclick = () => stopTimer();
 $('#tHide').onclick = () => showFull(false);
 $('#mini').onclick = () => showFull(true);
-$('#presets').innerHTML = [60, 90, 120, 150, 180, 240].map(s => `<button data-p="${s}">${mmss(s)}</button>`).join('');
-$('#presets').onclick = e => { const p = e.target.dataset.p; if (p && timer) { timer.end = Date.now() + p * 1000; timer.total = +p; persistTimer(); playTrack(); notifyStart(); loop(); } };
+const PRESETS = [60, 90, 120, 150, 180, 240];
+function drawPresets() { $('#presets').innerHTML = PRESETS.map(s => `<button data-p="${s}" aria-pressed="${!!timer && timer.total === s}">${mmss(s)}</button>`).join(''); }
+drawPresets();
+$('#presets').onclick = e => { const p = e.target.dataset.p; if (p && timer) { timer.end = Date.now() + p * 1000; timer.total = +p; persistTimer(); playTrack(); notifyStart(); drawPresets(); loop(); } };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { loop(); if (DB.logs[selDay] && DB.logs[selDay].start && !DB.logs[selDay].end) wake(true); } });
 
 /* ---------- notifications ---------- */
