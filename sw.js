@@ -1,4 +1,4 @@
-const CACHE = 'summer-shred-v1';
+const CACHE = 'summer-shred-v2';
 const SHELL = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'img/hero.jpg', 'img/pushA.jpg', 'img/pushB.jpg', 'img/pull.jpg', 'img/quadsA.jpg', 'img/quadsB.jpg', 'img/glutes.jpg', 'img/rest.jpg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
