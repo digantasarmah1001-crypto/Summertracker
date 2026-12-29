@@ -5,7 +5,7 @@
 const T = (n, reps, rir, rest, swap, opts = {}) => ({ n, reps, rir, rest, swap, ...opts });
 const top3 = ['TOP 4–6', '6–8', '6–8'];
 const SESS = {
-  pushA: { name: 'Push · Chest first', short: 'Push', img: 'img/pushA.jpg', ex: [
+  pushA: { name: 'Push · Chest first', short: 'Push', img: 'img/pushA.jpg?v=4', ex: [
     T('Barbell bench press', top3, '1–2', 210, 'Machine chest press', { sets: 3, topset: true }),
     T('Incline machine or Smith press, 30°', '8–12', '1–2', 150, 'Incline dumbbell press', { sets: 3 }),
     T('Pec deck', '10–15', '0–1', 90, 'Cable fly', { sets: 2 }),
@@ -13,7 +13,7 @@ const SESS = {
     T('Overhead cable triceps extension', '10–15', '0–1', 90, 'Dumbbell overhead extension', { sets: 3 }),
     T('Triceps pushdown', '10–15', '0–1', 75, 'Dip machine', { sets: 2 }),
   ]},
-  quadsA: { name: 'Quads A · Bodybuilder style', short: 'Quads', img: 'img/quadsA.jpg', ex: [
+  quadsA: { name: 'Quads A · Bodybuilder style', short: 'Quads', img: 'img/quadsA.jpg?v=4', ex: [
     T('Adductor machine', '12–15', '1', 75, 'Cable adduction', { sets: 2 }),
     T('Leg extension, leaning back', '10–15', '0–1', 90, 'Single-leg extension', { sets: 3 }),
     T('Leg press', '10–15', '0–1', 120, 'Smith squat', { sets: 2 }),
@@ -21,7 +21,7 @@ const SESS = {
     T('Standing calf raise', '10–15', '0–1', 90, 'Straight-knee raise on leg press', { sets: 3 }),
     T('Cable crunch', '10–15', '0–1', 75, 'Machine crunch', { sets: 3 }),
   ]},
-  pull: { name: 'Pull · Back width & biceps', short: 'Pull', img: 'img/pull.jpg', ex: [
+  pull: { name: 'Pull · Back width & biceps', short: 'Pull', img: 'img/pull.jpg?v=4', ex: [
     T('Lat pulldown', '6–10', '1–2', 150, 'Weighted pull-up', { sets: 3 }),
     T('Chest-supported row machine', '8–12', '1–2', 150, 'Chest-supported dumbbell row', { sets: 3 }),
     T('Single-arm cable pulldown', '10–15 each', '0–1', 90, 'Neutral-grip pulldown', { sets: 2 }),
@@ -30,14 +30,14 @@ const SESS = {
     T('Machine or cable preacher curl', '8–12', '0–1', 90, 'Dumbbell preacher curl', { sets: 3 }),
     T('Bayesian cable curl', '10–15', '0–1', 75, 'Incline dumbbell curl', { sets: 2 }),
   ]},
-  glutes: { name: 'Glutes & hamstrings', short: 'Glutes', img: 'img/glutes.jpg', ex: [
+  glutes: { name: 'Glutes & hamstrings', short: 'Glutes', img: 'img/glutes.jpg?v=4', ex: [
     T('Hip thrust machine', '8–12', '1–2', 150, 'Barbell or Smith hip thrust', { sets: 4, tip: 'Pause a second at the top, glutes fully squeezed.' }),
     T('Romanian deadlift', '8–10', '2', 180, 'Dumbbell Romanian deadlift', { sets: 3, tip: 'Hips back, deep hamstring stretch, stop before your back rounds.' }),
     T('Cable kickback', '10–15 each leg', '0–1', 75, 'Glute kickback machine', { sets: 3, tip: 'Drive from the hip, no lower-back arch.' }),
     T('Abductor machine', '12–20', '0–1', 75, 'Cable abduction', { sets: 3, tip: 'Upper glute: the shelf from the side.' }),
     T('Seated leg curl', '8–12', '0–1', 90, 'Lying leg curl', { sets: 3 }),
   ]},
-  pushB: { name: 'Push · Shoulders first', short: 'Push', img: 'img/pushB.jpg', ex: [
+  pushB: { name: 'Push · Shoulders first', short: 'Push', img: 'img/pushB.jpg?v=4', ex: [
     T('Seated machine shoulder press', top3, '1–2', 180, 'Seated dumbbell press', { sets: 3, topset: true }),
     T('Cable or machine lateral raise', '12–20', '0–1', 75, 'Dumbbell lateral raise', { sets: 4 }),
     T('Reverse pec deck', '12–20', '0–1', 75, 'Cable reverse fly', { sets: 2 }),
@@ -46,7 +46,7 @@ const SESS = {
     T('Triceps pushdown', '10–15', '0–1', 75, 'Dip machine', { sets: 3 }),
     T('Cable curl', '10–15', '1', 75, 'Dumbbell curl', { sets: 2 }),
   ]},
-  quadsB: { name: 'Quads B · Bodybuilder style', short: 'Quads', img: 'img/quadsB.jpg', ex: [
+  quadsB: { name: 'Quads B · Bodybuilder style', short: 'Quads', img: 'img/quadsB.jpg?v=4', ex: [
     T('Adductor machine', '12–15', '1', 75, 'Cable adduction', { sets: 2 }),
     T('Single-leg extension, leaning back', '12–15 each', '0–1', 75, 'Two-leg extension', { sets: 3 }),
     T('Leg press, feet low and narrow', '10–15', '0–1', 120, 'Smith squat', { sets: 2 }),
@@ -55,7 +55,7 @@ const SESS = {
     T('Straight-knee calf raise on leg press', '12–15', '0–1', 90, 'Standing calf raise', { sets: 3 }),
     T('Ab wheel roll-out', '8–15', '1', 75, 'Hanging leg raise', { sets: 3 }),
   ]},
-  rest: { name: 'Rest day', short: 'Rest', img: 'img/rest.jpg', ex: [] },
+  rest: { name: 'Rest day', short: 'Rest', img: 'img/rest.jpg?v=4', ex: [] },
 };
 const BY_DOW = ['rest', 'pushA', 'quadsA', 'pull', 'glutes', 'pushB', 'quadsB']; // 0 = Sunday
 const COLORS = { pushA: '#ff6b4a', pushB: '#ff6b4a', pull: '#2b4c7e', quadsA: '#0f8b8d', quadsB: '#0f8b8d', glutes: '#ffb627', rest: '#c9b79f' };
@@ -536,6 +536,6 @@ function importFile(f) {
 
 /* ---------- boot ---------- */
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; if (tab === 'today') selDay = todayISO(); render(); scrollTo(0, 0); });
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}));
 render();
 if (timer) { playTrack(); showFull(false); loop(); }
