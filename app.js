@@ -221,7 +221,7 @@ function viewToday() {
   if (!L || !L.start) {
     h += `<button class="btn block" data-act="start">Start session</button><p class="note" style="text-align:center">Starts the clock and keeps your screen awake.</p>`;
   } else if (!L.end) {
-    h += `<div class="sessbar"><div><div class="note">Started ${fmtTime(L.start)} · <span class="prog">${doneCount(L)}/${planned} sets</span></div><div class="mono" id="sessClock">${hms((Date.now() - L.start) / 1000)}</div></div><button class="btn" data-act="finish">Finish</button></div>`;
+    h += `<div class="sessbar"><div><div class="note">Started ${fmtTime(L.start)} · <span class="prog">${doneCount(L)}/${planned} sets</span></div><div class="mono" id="sessClock">${hms((Date.now() - L.start) / 1000)}</div></div><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost reset" data-act="resetclock" aria-label="Reset session clock to zero">Reset</button><button class="btn" data-act="finish">Finish</button></div></div>`;
   } else {
     h += `<div class="card row" style="justify-content:space-between"><div><div class="note">Done ${fmtTime(L.start)}–${fmtTime(L.end)}</div><div class="mono" style="font-size:20px;font-weight:600">${Math.round((L.end - L.start) / 60000)} min · ${doneCount(L)} sets</div></div><button class="btn ghost" data-act="reopen">Reopen</button></div>`;
   }
@@ -382,6 +382,7 @@ function act(a, b) {
   const L = DB.logs[selDay];
   if (a === 'start') { unlockAudio(); const l = getLog(selDay); l.start = Date.now(); l.end = null; save(); wake(true); render(); toast(line()); }
   else if (a === 'finish') { const l = getLog(selDay); if (!l.start) l.start = Date.now(); l.end = Date.now(); save(); wake(false); render(); toast(`Session done: ${Math.round((l.end - l.start) / 60000)} min. ${line()}`); }
+  else if (a === 'resetclock') { if (confirm('Reset the session clock to 0:00? Your logged sets stay.')) { const l = getLog(selDay); l.start = Date.now(); l.end = null; save(); render(); toast('Clock reset. ' + line()); } }
   else if (a === 'reopen') { L.end = null; save(); wake(true); render(); }
   else if (a === 'tick') {
     unlockAudio();
