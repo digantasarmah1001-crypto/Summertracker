@@ -55,10 +55,20 @@ const SESS = {
     T('Straight-knee calf raise on leg press', '12–15', '0–1', 90, 'Standing calf raise', { sets: 3 }),
     T('Ab wheel roll-out', '8–15', '1', 75, 'Hanging leg raise', { sets: 3 }),
   ]},
+  arms: { name: 'Sunday arms, delts & abs', short: 'Arms', img: 'img/rest.jpg?v=4', optional: true, ex: [
+    T('Incline dumbbell curl', '10–15', '1', 75, 'Cable curl', { sets: 3 }),
+    T('Cable curl', '10–15', '0–1', 75, 'Dumbbell curl', { sets: 2 }),
+    T('Hammer curl', '10–15', '1', 75, 'Rope hammer curl', { sets: 2 }),
+    T('Triceps pushdown, light', '12–20', '2–3', 60, 'Dip machine, light', { sets: 2, tip: 'Keep it light: Monday\u2019s bench needs fresh triceps.' }),
+    T('Cable lateral raise', '15–20', '1–2', 60, 'Machine lateral raise', { sets: 3 }),
+    T('Reverse pec deck', '15–20', '1', 60, 'Cable reverse fly', { sets: 2 }),
+    T('Hanging leg raise', '10–15', '1', 75, 'Captain\u2019s chair leg raise', { sets: 3 }),
+    T('Optional: wrist curl', '15–20', '1', 60, 'Reverse wrist curl', { sets: 2 }),
+  ]},
   rest: { name: 'Rest day', short: 'Rest', img: 'img/rest.jpg?v=4', ex: [] },
 };
 const BY_DOW = ['rest', 'pushA', 'quadsA', 'pull', 'glutes', 'pushB', 'quadsB']; // 0 = Sunday
-const COLORS = { pushA: '#ff6b4a', pushB: '#ff6b4a', pull: '#2b4c7e', quadsA: '#0f8b8d', quadsB: '#0f8b8d', glutes: '#ffb627', rest: '#c9b79f' };
+const COLORS = { pushA: '#ff6b4a', pushB: '#ff6b4a', pull: '#2b4c7e', quadsA: '#0f8b8d', quadsB: '#0f8b8d', glutes: '#ffb627', rest: '#c9b79f', arms: '#d64f8a' };
 
 const SUMMER = '2027-06-27';
 const EASE_IN = ['2026-12-29', '2027-01-02'];
@@ -118,10 +128,11 @@ const dayLine = k => LINES[[...k].reduce((a, c) => a + c.charCodeAt(0), 0) % LIN
 
 /* ---------- storage ---------- */
 const KEY = 'summer-shred-v1';
-const blank = () => ({ logs: {}, body: [], settings: { sound: true, vibrate: true, notify: false, wake: true, time: '18:00', mins: 75 } });
+const blank = () => ({ logs: {}, body: [], swaps: {}, settings: { sound: true, vibrate: true, notify: false, wake: true, time: '18:00', mins: 75 } });
 let DB;
 try { DB = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { DB = blank(); }
 DB.settings = Object.assign(blank().settings, DB.settings || {});
+DB.swaps = DB.swaps || {};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Could not save. Storage is full.'); } };
 
 /* ---------- dates ---------- */
@@ -131,7 +142,8 @@ const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const todayISO = () => iso(new Date());
 const inRange = (s, a, b) => s >= a && s <= b;
-const sessFor = s => BY_DOW[parse(s).getDay()];
+const baseSess = s => BY_DOW[parse(s).getDay()];
+const sessFor = s => (DB.swaps && DB.swaps[s]) || baseSess(s);
 const isEasy = s => EASY.some(([a, b]) => inRange(s, a, b));
 const isEaseIn = s => inRange(s, EASE_IN[0], EASE_IN[1]);
 const food = s => FOOD.find(([a, b]) => inRange(s, a, b));
@@ -166,6 +178,7 @@ function doneCount(L) { if (!L || !L.ex) return 0; return Object.values(L.ex).re
 /* ---------- state ---------- */
 let tab = 'today';
 const openInfo = new Set();
+let swapOpen = false;
 let selDay = todayISO();
 let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
 let calSel = todayISO();
@@ -204,6 +217,27 @@ function phaseChips(s) {
   return h + '</div>' + (f ? `<p class="sub">${esc(f[3])}</p>` : '');
 }
 
+function weekDays(s) { const d = parse(s); const mon = addDays(d, -((d.getDay() + 6) % 7)); return [...Array(7)].map((_, i) => iso(addDays(mon, i))); }
+const dayHasWork = d => { const L = DB.logs[d]; return !!(L && (L.start || doneCount(L) > 0)); };
+function swapHTML(s) {
+  const days = weekDays(s); const anySwap = days.some(d => DB.swaps[d] && DB.swaps[d] !== 'arms');
+  let h = `<div class="row" style="justify-content:space-between;margin:-2px 0 6px"><button class="chip" data-act="swapopen" aria-expanded="${swapOpen}">⇄ Swap this day</button>${anySwap ? '<button class="chip" data-act="swapreset">Undo swaps</button>' : ''}</div>`;
+  if (!swapOpen) return h;
+  h += `<div class="card"><h3>Swap ${DOW[parse(s).getDay()]} with</h3><p class="sub">The two days trade sessions. Days with logged sets can't be swapped.</p><div class="swapgrid">`;
+  days.filter(d => d !== s).forEach(d => {
+    const k = sessFor(d); const locked = dayHasWork(d) || dayHasWork(s);
+    h += `<button class="swapbtn" data-act="swapto" data-to="${d}" ${locked ? 'disabled' : ''}><b>${DOW[parse(d).getDay()]} ${parse(d).getDate()}</b><span style="color:${COLORS[k]}">${esc(SESS[k].name)}</span>${dayHasWork(d) ? '<small>done, locked</small>' : ''}</button>`;
+  });
+  return h + '</div></div>';
+}
+function doSwap(a1, b1) {
+  if (dayHasWork(a1) || dayHasWork(b1)) return toast('One of those days already has logged sets.');
+  const ka = sessFor(a1) === 'arms' ? 'rest' : sessFor(a1), kb = sessFor(b1) === 'arms' ? 'rest' : sessFor(b1);
+  const set = (d, k) => { if (k === baseSess(d)) delete DB.swaps[d]; else DB.swaps[d] = k; };
+  set(a1, kb); set(b1, ka); swapOpen = false; save(); render();
+  toast(`${DOW[parse(a1).getDay()]} is now ${SESS[kb].short}, ${DOW[parse(b1).getDay()]} is ${SESS[ka].short}.`);
+}
+
 function viewToday() {
   const s = selDay; const k = sessFor(s); const S = SESS[k]; const L = DB.logs[s];
   const dd = parse(s);
@@ -211,11 +245,14 @@ function viewToday() {
   let h = heroHTML(k, S.name, meta) + '<div class="wrap">';
   h += weekStrip(s) + phaseChips(s);
   h += `<div class="quote"><small>TODAY'S ORDERS</small>${esc(dayLine(s))}</div>`;
+  h += swapHTML(s);
   if (!S.ex.length) {
-    h += `<div class="card rest-day"><h3>Rest. Recover. Grow.</h3><p class="sub">Walk, stretch, eat your protein (160–190 g). Log your weight below.</p>
-    <button class="btn sea" data-go="prog">Log bodyweight</button></div>`;
+    h += `<div class="card rest-day"><h3>Rest. Recover. Grow.</h3><p class="sub">Walk, stretch, eat your protein (160–190 g). Log your weight in Progress.</p>
+    <div class="row" style="justify-content:center"><button class="btn sea" data-go="prog">Log bodyweight</button>${isEasy(s) ? '' : '<button class="btn" data-act="arms">Optional arm day</button>'}</div>
+    ${isEasy(s) ? '<p class="note">Easy week: skip the optional arm day.</p>' : '<p class="note">About 45 minutes: biceps, light triceps, side and rear delts, abs. Skip it if you slept badly.</p>'}</div>`;
     return h + '</div>';
   }
+  if (S.optional && !(L && (L.start || doneCount(L)))) h += `<button class="btn ghost block" data-act="norest" style="margin-bottom:10px">Back to rest day</button>`;
   // session bar
   const planned = S.ex.reduce((t, ex) => t + planSets(ex, s), 0);
   if (!L || !L.start) {
@@ -247,7 +284,7 @@ function viewToday() {
         <input inputmode="numeric" aria-label="Reps, set ${j + 1}" placeholder="${esc(repsLabel(ex, j).replace('TOP ', ''))}" value="${esc(v.r ?? '')}" data-f="r">
         <button class="tick" data-act="tick" aria-label="Mark set ${j + 1} done">✓</button></div>`;
     }
-    h += `</div><button class="addset" data-act="addset" data-ex="${i}">+ set</button></article>`;
+    h += `</div><div class="exfoot">${logged.length > n ? `<button class="addset rm" data-act="rmset" data-ex="${i}">− set</button>` : ''}<button class="addset" data-act="addset" data-ex="${i}">+ set</button></div></article>`;
   });
   if (L && L.start && !L.end && planned && doneCount(L) >= planned) h += `<button class="btn dark block" data-act="finish" style="margin-top:8px">All sets done · Finish</button>`;
   return h + '</div>';
@@ -263,7 +300,7 @@ function viewCal() {
     const cls = ['cd']; if (d.getMonth() !== m.getMonth()) cls.push('out'); if (s === todayISO()) cls.push('today');
     if (isEasy(s)) cls.push('easy'); if (s === calSel) cls.push('sel');
     const did = L && (L.end || doneCount(L) > 0);
-    if (did) cls.push('done'); else if (k !== 'rest' && s < todayISO() && s >= '2026-12-29') cls.push('missed');
+    if (did) cls.push('done'); else if (k !== 'rest' && k !== 'arms' && s < todayISO() && s >= '2026-12-29') cls.push('missed');
     h += `<button class="${cls.join(' ')}" data-cday="${s}"><span class="n">${d.getDate()}</span><span class="s" style="color:${s === calSel ? '#fff' : COLORS[k]}">${k === 'glutes' ? 'Glute' : SESS[k].short}</span></button>`;
   }
   h += `</div><div class="legend"><span><i style="background:var(--palm)"></i>Trained</span><span><i style="border:2px solid var(--sun)"></i>Missed</span><span><i style="background:#e6f5f5;border:1px solid var(--line)"></i>Easy week</span></div>`;
@@ -397,6 +434,12 @@ function act(a, b) {
     render();
   }
   else if (a === 'info') { const i = +b.dataset.ex; openInfo.has(i) ? openInfo.delete(i) : openInfo.add(i); render(); }
+  else if (a === 'rmset') { const i = +b.dataset.ex; const ex = SESS[sessFor(selDay)].ex[i]; const k = exKey(ex.n); const l = getLog(selDay); if ((l.ex[k] || []).length > planSets(ex, selDay)) { l.ex[k].pop(); save(); render(); } }
+  else if (a === 'arms') { DB.swaps[selDay] = 'arms'; save(); render(); }
+  else if (a === 'norest') { delete DB.swaps[selDay]; save(); render(); }
+  else if (a === 'swapopen') { swapOpen = !swapOpen; render(); }
+  else if (a === 'swapto') doSwap(selDay, b.dataset.to);
+  else if (a === 'swapreset') { weekDays(selDay).forEach(d => { if (!dayHasWork(d)) delete DB.swaps[d]; }); swapOpen = false; save(); render(); toast('Week back to the normal plan.'); }
   else if (a === 'addset') { const i = +b.dataset.ex; const ex = SESS[sessFor(selDay)].ex[i]; const k = exKey(ex.n); const l = getLog(selDay); const n = Math.max(planSets(ex, selDay), (l.ex[k] || []).length); setRef(i, n); save(); render(); }
   else if (a === 'savebody') {
     const kg = parseFloat($('#bkg').value.replace(',', '.')); const w = parseFloat($('#bw').value.replace(',', '.'));
@@ -538,7 +581,7 @@ function download(blob, name) { const a = document.createElement('a'); a.href = 
 function exportData() { download(new Blob([JSON.stringify(DB, null, 1)], { type: 'application/json' }), `summer-shred-backup-${todayISO()}.json`); }
 function importFile(f) {
   if (!f) return; const r = new FileReader();
-  r.onload = () => { try { const d = JSON.parse(r.result); if (!d.logs || !d.body) throw 0; DB = d; DB.settings = Object.assign(blank().settings, d.settings || {}); save(); render(); toast('Backup restored.'); } catch (e) { toast('That file is not a Summer Shred backup.'); } };
+  r.onload = () => { try { const d = JSON.parse(r.result); if (!d.logs || !d.body) throw 0; DB = d; DB.swaps = d.swaps || {}; DB.settings = Object.assign(blank().settings, d.settings || {}); save(); render(); toast('Backup restored.'); } catch (e) { toast('That file is not a Summer Shred backup.'); } };
   r.readAsText(f);
 }
 
