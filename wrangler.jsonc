@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers config: serve the app's files as static assets
+  "name": "summertracker",
+  "compatibility_date": "2026-12-30",
+  "assets": { "directory": "./" }
+}
