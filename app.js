@@ -812,7 +812,29 @@ $('#sheet').addEventListener('input', e => { if (e.target.id === 'ownName' && sh
 
 /* ---------- boot ---------- */
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; if (tab === 'today') selDay = todayISO(); render(); scrollTo(0, 0); });
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}));
+/* ---------- updates ---------- */
+// The app opens from the stored copy. A new version downloads in the background; this banner offers the switch.
+function showUpdate(worker) {
+  if (!worker || $('#upd')) return;
+  const b = document.createElement('button'); b.id = 'upd'; b.className = 'updbar';
+  b.innerHTML = '<b>New version ready</b><span>Tap to update</span>';
+  b.onclick = () => { flushSave(); b.querySelector('span').textContent = 'Updating…'; worker.postMessage({ type: 'SKIP_WAITING' }); };
+  document.body.appendChild(b);
+}
+if ('serviceWorker' in navigator) {
+  let reloading = false, lastCheck = 0;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading || !window.__hadController) return; reloading = true; flushSave(); location.reload(); });
+  window.__hadController = !!navigator.serviceWorker.controller;
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+    const watch = w => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(w); });
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+    watch(reg.installing);
+    reg.addEventListener('updatefound', () => watch(reg.installing));
+    const check = () => { if (Date.now() - lastCheck > 15 * 60000) { lastCheck = Date.now(); reg.update().catch(() => {}); } };
+    check();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }).catch(() => {}));
+}
 buildHist();
 render();
 PERF.ready = performance.now();

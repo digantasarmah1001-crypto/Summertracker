@@ -1,20 +1,43 @@
-const CACHE = 'summer-shred-v10';
-const SHELL = ['./', 'index.html', 'app.js?v=9', 'manifest.webmanifest', 'icons/icon-192-v2.png', 'icons/icon-512-v2.png',
+/* Summer Shred service worker.
+   Opens instantly: every request is answered from the copy stored on the phone, with no network wait.
+   Updates: a new version of this file installs in the background and waits; the app shows
+   "New version ready" and switches over only when you tap it. Bump V on every release. */
+const V = '11';
+const SHELL_CACHE = 'summer-shred-shell-' + V;
+const RUNTIME_CACHE = 'summer-shred-runtime'; // fonts and the exercise library, kept across versions
+const SHELL = ['./', 'index.html', 'app.js?v=' + V, 'manifest.webmanifest', 'icons/icon-192-v2.png', 'icons/icon-512-v2.png',
   'img/hero.jpg?v=4', 'img/pushA.jpg?v=4', 'img/pushB.jpg?v=4', 'img/pull.jpg?v=4', 'img/quadsA.jpg?v=4', 'img/quadsB.jpg?v=4', 'img/glutes.jpg?v=4', 'img/rest.jpg?v=4'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(SHELL_CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+    // first install, or coming from the old version that has no banner: take over straight away; later versions wait for the tap
+    .then(() => caches.has('summer-shred-v10')).then(old => { if (old || !self.registration.active) return self.skipWaiting(); }));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('summer-shred') && k !== SHELL_CACHE && k !== RUNTIME_CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
+
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
-  if (url.origin === location.origin && (url.pathname.endsWith('/') || url.pathname.endsWith('.html') || url.pathname.endsWith('.js'))) {
-    // network first for app code, so updates arrive; cache as fallback offline
-    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); return r; }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const same = url.origin === location.origin;
+  if (same && (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html'))) {
+    e.respondWith(caches.open(SHELL_CACHE).then(c => c.match('index.html')).then(r => r || fetch(req)));
     return;
   }
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => {
-    if (res.ok && (url.origin === location.origin || url.hostname.includes('fonts.g'))) { const c = res.clone(); caches.open(CACHE).then(x => x.put(e.request, c)); }
-    return res;
-  })));
+  if (same && url.pathname.endsWith('/sw.js')) return; // always from the network
+  e.respondWith(caches.match(req).then(hit => {
+    if (hit) return hit;
+    return fetch(req).then(res => {
+      if (res.ok && (same || url.hostname.endsWith('fonts.googleapis.com') || url.hostname.endsWith('fonts.gstatic.com'))) {
+        const copy = res.clone(); caches.open(same && !url.pathname.includes('/lib/') ? SHELL_CACHE : RUNTIME_CACHE).then(c => c.put(req, copy));
+      }
+      return res;
+    });
+  }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
