@@ -2,6 +2,7 @@
 'use strict';
 
 /* ---------- plan ---------- */
+const PERF = { t0: performance.now() };
 const T = (n, reps, rir, rest, swap, opts = {}) => ({ n, reps, rir, rest, swap, ...opts });
 const top3 = ['TOP 4–6', '6–8', '6–8'];
 const SESS = {
@@ -119,7 +120,21 @@ const QUICK = {
     T('Hanging leg raise', '10–15', '1', 60, 'Captain\u2019s chair leg raise', { sets: 2 }),
   ],
 };
-const exFor = s => (DB.quick && DB.quick[s] && QUICK[sessFor(s)]) || SESS[sessFor(s)].ex;
+const planFor = s => (DB.quick && DB.quick[s] && QUICK[sessFor(s)]) || SESS[sessFor(s)].ex;
+function chosenFor(s, k, ex) {
+  const ok = exKey(ex.n); const day = DB.exSwap[s];
+  if (day && day[ok] !== undefined) return day[ok];
+  return DB.exDefault[k + '|' + ok];
+}
+// The day's exercises after any exercise swaps. A swapped slot keeps the plan's sets, reps and rest.
+function exFor(s) {
+  const k = sessFor(s);
+  return planFor(s).map(ex => {
+    const c = chosenFor(s, k, ex);
+    if (!c || exKey(c) === exKey(ex.n)) return ex;
+    return { ...ex, n: c, origN: ex.n, tip: undefined, swap: ex.n };
+  });
+}
 const BY_DOW = ['rest', 'pushA', 'quadsA', 'pull', 'glutes', 'pushB', 'quadsB']; // 0 = Sunday
 const COLORS = { pushA: '#ff6b4a', pushB: '#ff6b4a', pull: '#2b4c7e', quadsA: '#0f8b8d', quadsB: '#0f8b8d', glutes: '#ffb627', rest: '#c9b79f', arms: '#d64f8a' };
 
@@ -181,13 +196,25 @@ const dayLine = k => LINES[[...k].reduce((a, c) => a + c.charCodeAt(0), 0) % LIN
 
 /* ---------- storage ---------- */
 const KEY = 'summer-shred-v1';
-const blank = () => ({ logs: {}, body: [], swaps: {}, quick: {}, settings: { sound: true, vibrate: true, notify: false, wake: true, time: '18:00', mins: 75 } });
+const blank = () => ({ logs: {}, body: [], swaps: {}, quick: {}, exSwap: {}, exDefault: {}, custom: [], settings: { sound: true, vibrate: true, notify: false, wake: true, time: '18:00', mins: 75 } });
 let DB;
-try { DB = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { DB = blank(); }
+{ const t = performance.now(); let raw = null;
+  try { raw = localStorage.getItem(KEY); DB = JSON.parse(raw) || blank(); } catch (e) { DB = blank(); }
+  PERF.load = performance.now() - t; PERF.bytes = raw ? raw.length : 0;
+  // one-time safety copy before this version adds new fields (never deleted by the app)
+  try { if (raw && !localStorage.getItem(KEY + '-backup-v9')) localStorage.setItem(KEY + '-backup-v9', raw); } catch (e) {} }
 DB.settings = Object.assign(blank().settings, DB.settings || {});
 DB.swaps = DB.swaps || {};
 DB.quick = DB.quick || {};
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Could not save. Storage is full.'); } };
+DB.exSwap = DB.exSwap || {};      // { date: { planExerciseKey: chosenName } }  one-day swaps
+DB.exDefault = DB.exDefault || {}; // { 'session|planExerciseKey': chosenName }  permanent swaps
+DB.custom = DB.custom || [];       // [{ n, m: [muscles] }]  exercises the user added
+let saveT = null;
+const save = () => { clearTimeout(saveT); saveT = null; try { const s = JSON.stringify(DB); localStorage.setItem(KEY, s); PERF.bytes = s.length; } catch (e) { toast('Could not save. Storage is full.'); } };
+const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 400); };
+const flushSave = () => { if (saveT) save(); };
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
 
 /* ---------- dates ---------- */
 const pad = n => String(n).padStart(2, '0');
@@ -215,14 +242,29 @@ const repsLabel = (ex, i) => Array.isArray(ex.reps) ? ex.reps[i] || ex.reps[ex.r
 function planSets(ex, s) { let n = ex.sets; if (DB.quick && DB.quick[s]) return n; if (isEaseIn(s)) n = Math.max(1, n - 1); if (isEasy(s)) n = Math.max(1, Math.ceil(n / 2)); return n; }
 const exKey = n => n.toLowerCase();
 
-function lastFor(name, beforeDate) {
-  const days = Object.keys(DB.logs).filter(d => d < beforeDate).sort().reverse();
-  for (const d of days) {
-    const L = DB.logs[d]; const ex = L.ex && L.ex[exKey(name)];
-    if (ex && ex.some(x => x.done && x.w !== '')) return { date: d, sets: ex.filter(x => x.done) };
+/* HIST: exercise key -> sorted list of dates that have a finished set with a weight.
+   Built once at startup; updated for one day when that day changes. Replaces a full history scan per card. */
+let HIST = {};
+const dayCounts = (L, k) => { const e = L && L.ex && L.ex[k]; return !!(e && e.some(x => x.done && x.w !== '')); };
+function buildHist() {
+  const t = performance.now(); HIST = {};
+  for (const d of Object.keys(DB.logs).sort()) { const L = DB.logs[d]; for (const k of Object.keys(L.ex || {})) if (dayCounts(L, k)) (HIST[k] = HIST[k] || []).push(d); }
+  PERF.index = performance.now() - t;
+}
+function reindexDay(d) {
+  const L = DB.logs[d]; const keys = new Set([...Object.keys((L && L.ex) || {}), ...Object.keys(HIST)]);
+  for (const k of keys) {
+    const arr = HIST[k] || []; const i = arr.indexOf(d); const has = dayCounts(L, k);
+    if (has && i < 0) { arr.push(d); arr.sort(); HIST[k] = arr; } else if (!has && i >= 0) arr.splice(i, 1);
   }
+}
+function lastFor(name, beforeDate) {
+  const arr = HIST[exKey(name)]; if (!arr) return null;
+  for (let i = arr.length - 1; i >= 0; i--) if (arr[i] < beforeDate) { const d = arr[i]; return { date: d, sets: DB.logs[d].ex[exKey(name)].filter(x => x.done) }; }
   return null;
 }
+// sets done on the exercises actually shown that day (hidden, swapped-away exercises don't count)
+const shownDone = (s, EX) => { const L = DB.logs[s]; if (!L) return 0; return EX.reduce((t, ex) => t + ((L.ex[exKey(ex.n)] || []).filter(x => x.done).length), 0); };
 function getLog(s) {
   if (!DB.logs[s]) DB.logs[s] = { sess: sessFor(s), start: null, end: null, ex: {} };
   return DB.logs[s];
@@ -239,6 +281,9 @@ let calSel = todayISO();
 
 /* ---------- render ---------- */
 function render() {
+  const t = performance.now(); renderInner(); PERF.render = performance.now() - t;
+}
+function renderInner() {
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   const v = { today: viewToday, cal: viewCal, prog: viewProg, more: viewMore }[tab]();
   $('#app').innerHTML = v;
@@ -317,11 +362,16 @@ function viewToday() {
   if (!L || !L.start) {
     h += `<button class="btn block" data-act="start">Start session</button><p class="note" style="text-align:center">Starts the clock and keeps your screen awake.</p>`;
   } else if (!L.end) {
-    h += `<div class="sessbar"><div><div class="note">Started ${fmtTime(L.start)} · <span class="prog">${doneCount(L)}/${planned} sets</span></div><div class="mono" id="sessClock">${hms((Date.now() - L.start) / 1000)}</div></div><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost reset" data-act="resetclock" aria-label="Reset session clock to zero">Reset</button><button class="btn" data-act="finish">Finish</button></div></div>`;
+    h += `<div class="sessbar"><div><div class="note">Started ${fmtTime(L.start)} · <span class="prog">${shownDone(s, EX)}/${planned} sets</span></div><div class="mono" id="sessClock">${hms((Date.now() - L.start) / 1000)}</div></div><div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost reset" data-act="resetclock" aria-label="Reset session clock to zero">Reset</button><button class="btn" data-act="finish">Finish</button></div></div>`;
   } else {
-    h += `<div class="card row" style="justify-content:space-between"><div><div class="note">Done ${fmtTime(L.start)}–${fmtTime(L.end)}</div><div class="mono" style="font-size:20px;font-weight:600">${Math.round((L.end - L.start) / 60000)} min · ${doneCount(L)} sets</div></div><button class="btn ghost" data-act="reopen">Reopen</button></div>`;
+    h += `<div class="card row" style="justify-content:space-between"><div><div class="note">Done ${fmtTime(L.start)}–${fmtTime(L.end)}</div><div class="mono" style="font-size:20px;font-weight:600">${Math.round((L.end - L.start) / 60000)} min · ${shownDone(s, EX)} sets</div></div><button class="btn ghost" data-act="reopen">Reopen</button></div>`;
   }
-  EX.forEach((ex, i) => {
+  EX.forEach((ex, i) => { h += cardHTML(ex, i, s, L); });
+  if (L && L.start && !L.end && planned && shownDone(s, EX) >= planned) h += `<button class="btn dark block" data-act="finish" style="margin-top:8px">All sets done · Finish</button>`;
+  return h + '</div>';
+}
+
+function cardHTML(ex, i, s, L) {
     const kk = exKey(ex.n); const n = planSets(ex, s);
     const logged = (L && L.ex[kk]) || [];
     const rows = Math.max(n, logged.length);
@@ -329,9 +379,11 @@ function viewToday() {
     const alldone = logged.length >= n && logged.slice(0, n).every(x => x.done);
     const open = openInfo.has(i);
     const reps = Array.isArray(ex.reps) ? 'top 4–6, then 6–8' : ex.reps;
-    h += `<article class="ex${alldone ? ' alldone' : ''}"><div class="exh"><span class="exnum">${alldone ? '✓' : i + 1}</span><div class="exinfo"><h3 class="exn">${esc(ex.n)}</h3>
+    let h = `<article class="ex${alldone ? ' alldone' : ''}" data-card="${i}"><div class="exh"><span class="exnum">${alldone ? '✓' : i + 1}</span><div class="exinfo"><h3 class="exn">${esc(ex.n)}</h3>
+      ${ex.origN ? `<div class="swapped">Swapped from ${esc(ex.origN)}</div>` : ''}
       <div class="ext">${n} × ${esc(reps)} · ${ex.rest ? 'rest ' + mmss(ex.rest) : 'pair, no rest'} · ${esc(ex.rir)} left</div></div>
-      <button class="infob" data-act="info" data-ex="${i}" aria-expanded="${open}" aria-label="Tips and swap">i</button></div>`;
+      <button class="infob" data-act="exswap" data-ex="${i}" aria-label="Swap exercise">⇄</button>
+      <button class="infob" data-act="info" data-ex="${i}" aria-expanded="${open}" aria-label="Tips and last time">i</button></div>`;
     if (open) h += `<div class="exmore">${ex.tip ? `<div>${esc(ex.tip)}</div>` : ''}<div><b>Swap</b>${esc(ex.swap)}</div>${last ? `<div><b>Last</b>${last.date.slice(8)}/${last.date.slice(5, 7)}: ${last.sets.map(x => `${x.w || 0}×${x.r || 0}`).join(', ')}</div>` : '<div><b>Last</b>nothing logged yet</div>'}</div>`;
     h += `<div class="sets"><div class="sethead"><span>Set</span><span>kg</span><span>Reps</span><span>Done</span></div>`;
     for (let j = 0; j < rows; j++) {
@@ -343,10 +395,17 @@ function viewToday() {
         <input inputmode="numeric" aria-label="Reps, set ${j + 1}" placeholder="${esc(repsLabel(ex, j).replace('TOP ', ''))}" value="${esc(v.r ?? '')}" data-f="r">
         <button class="tick" data-act="tick" aria-label="Mark set ${j + 1} done">✓</button></div>`;
     }
-    h += `</div><div class="exfoot">${logged.length > n ? `<button class="addset rm" data-act="rmset" data-ex="${i}">− set</button>` : ''}<button class="addset" data-act="addset" data-ex="${i}">+ set</button></div></article>`;
-  });
-  if (L && L.start && !L.end && planned && doneCount(L) >= planned) h += `<button class="btn dark block" data-act="finish" style="margin-top:8px">All sets done · Finish</button>`;
-  return h + '</div>';
+    return h + `</div><div class="exfoot">${logged.length > n ? `<button class="addset rm" data-act="rmset" data-ex="${i}">− set</button>` : ''}<button class="addset" data-act="addset" data-ex="${i}">+ set</button></div></article>`;
+}
+// redraw one exercise card and the session counter, instead of the whole page
+function redrawCard(i) {
+  const el = document.querySelector(`article[data-card="${i}"]`); if (!el) return render();
+  const s = selDay, EX = exFor(s); const planned = EX.reduce((t, ex) => t + planSets(ex, s), 0);
+  const before = document.querySelector('[data-act="finish"].block');
+  if ((shownDone(s, EX) >= planned) !== !!before) return render();
+  el.outerHTML = cardHTML(EX[i], i, s, DB.logs[s]);
+  bind(document.querySelector(`article[data-card="${i}"]`));
+  const pg = document.querySelector('.sessbar .prog'); if (pg) pg.textContent = `${shownDone(s, EX)}/${planned} sets`;
 }
 
 function viewCal() {
@@ -449,20 +508,33 @@ function viewMore() {
     <div class="kv"><span>Android</span><span>Chrome → ⋮ → Install app</span></div></div>
   <div class="card"><h3>Backup</h3><p class="sub">Your data lives only on this phone. Save a backup now and then.</p>
     <div class="row"><button class="btn ghost" data-act="export">Save backup</button><label class="btn ghost" for="imp">Restore</label><input type="file" id="imp" accept="application/json" hidden></div></div>
+  <div class="card"><h3>App speed</h3>
+    <div class="kv"><span>Opened in</span><span>${PERF.ready ? PERF.ready.toFixed(0) + ' ms' : '–'}</span></div>
+    <div class="kv"><span>Reading your data</span><span>${(PERF.load || 0).toFixed(1)} ms</span></div>
+    <div class="kv"><span>Building history</span><span>${(PERF.index || 0).toFixed(1)} ms</span></div>
+    <div class="kv"><span>Last screen update</span><span>${PERF.render ? PERF.render.toFixed(1) + ' ms' : '–'}</span></div>
+    <div class="kv"><span>Storage used</span><span>${(PERF.bytes / 1024).toFixed(0)} KB · ${Object.keys(DB.logs).length} days logged</span></div>
+    <div class="kv"><span>Exercise library</span><span>${LIB.list ? LIB.list.length + ' exercises ready' : 'downloads when you first tap ⇄'}</span></div></div>
   <div class="card"><h3>Line of the moment</h3><div class="quote" style="margin:0">${esc(line())}</div></div>
   <p class="note" style="text-align:center">Summer Shred · plan from your weekly split · ${LINES.length} lines of motivation</p></div>`;
 }
 
 /* ---------- events ---------- */
-function bind() {
-  document.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { selDay = b.dataset.day; render(); });
+function bind(root = document) {
+  const q = sel => root.querySelectorAll(sel);
+  if (root !== document) {
+    q('.set input').forEach(inp => inp.onchange = () => { const r = inp.closest('.set'); const s = setRef(+r.dataset.ex, +r.dataset.set); s[inp.dataset.f] = inp.value.trim(); reindexDay(selDay); saveSoon(); });
+    q('[data-act]').forEach(b => b.onclick = e => act(b.dataset.act, b, e));
+    return;
+  }
+  document.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { selDay = b.dataset.day; openInfo.clear(); render(); });
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { tab = b.dataset.go; render(); scrollTo(0, 0); });
   document.querySelectorAll('[data-cal]').forEach(b => b.onclick = () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + +b.dataset.cal, 1); render(); });
   document.querySelectorAll('[data-cday]').forEach(b => b.onclick = () => { calSel = b.dataset.cday; render(); });
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { selDay = b.dataset.open; tab = 'today'; render(); scrollTo(0, 0); });
   document.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { DB.settings[b.dataset.sw] = !DB.settings[b.dataset.sw]; save(); render(); });
   document.querySelectorAll('.set input').forEach(inp => inp.onchange = () => {
-    const r = inp.closest('.set'); const s = setRef(+r.dataset.ex, +r.dataset.set); s[inp.dataset.f] = inp.value.trim(); save();
+    const r = inp.closest('.set'); const s = setRef(+r.dataset.ex, +r.dataset.set); s[inp.dataset.f] = inp.value.trim(); reindexDay(selDay); saveSoon();
   });
   document.querySelectorAll('[data-act]').forEach(b => b.onclick = e => act(b.dataset.act, b, e));
   const imp = $('#imp'); if (imp) imp.onchange = () => importFile(imp.files[0]);
@@ -488,19 +560,20 @@ function act(a, b) {
     if (!s.r) s.r = String(parseInt(r.querySelector('[data-f=r]').placeholder) || '');
     s.done = !s.done;
     const l = getLog(selDay); if (!l.start) { l.start = Date.now(); wake(true); }
-    save();
+    reindexDay(selDay); saveSoon();
     if (s.done) { const ex = exFor(selDay)[i]; if (ex.rest > 0) startTimer(ex.rest, ex.n); else toast('Straight into the next exercise.'); }
-    render();
+    if (l.start && !document.querySelector('.sessbar') && !document.querySelector('[data-act="reopen"]')) render(); else redrawCard(i);
   }
-  else if (a === 'info') { const i = +b.dataset.ex; openInfo.has(i) ? openInfo.delete(i) : openInfo.add(i); render(); }
-  else if (a === 'rmset') { const i = +b.dataset.ex; const ex = exFor(selDay)[i]; const k = exKey(ex.n); const l = getLog(selDay); if ((l.ex[k] || []).length > planSets(ex, selDay)) { l.ex[k].pop(); save(); render(); } }
+  else if (a === 'info') { const i = +b.dataset.ex; openInfo.has(i) ? openInfo.delete(i) : openInfo.add(i); redrawCard(i); }
+  else if (a === 'exswap') openSheet(+b.dataset.ex);
+  else if (a === 'rmset') { const i = +b.dataset.ex; const ex = exFor(selDay)[i]; const k = exKey(ex.n); const l = getLog(selDay); if ((l.ex[k] || []).length > planSets(ex, selDay)) { l.ex[k].pop(); reindexDay(selDay); save(); redrawCard(i); } }
   else if (a === 'quick') { DB.quick[selDay] = !DB.quick[selDay]; if (!DB.quick[selDay]) delete DB.quick[selDay]; save(); render(); }
   else if (a === 'arms') { DB.swaps[selDay] = 'arms'; save(); render(); }
   else if (a === 'norest') { delete DB.swaps[selDay]; save(); render(); }
   else if (a === 'swapopen') { swapOpen = !swapOpen; render(); }
   else if (a === 'swapto') doSwap(selDay, b.dataset.to);
   else if (a === 'swapreset') { weekDays(selDay).forEach(d => { if (!dayHasWork(d)) delete DB.swaps[d]; }); swapOpen = false; save(); render(); toast('Week back to the normal plan.'); }
-  else if (a === 'addset') { const i = +b.dataset.ex; const ex = exFor(selDay)[i]; const k = exKey(ex.n); const l = getLog(selDay); const n = Math.max(planSets(ex, selDay), (l.ex[k] || []).length); setRef(i, n); save(); render(); }
+  else if (a === 'addset') { const i = +b.dataset.ex; const ex = exFor(selDay)[i]; const k = exKey(ex.n); const l = getLog(selDay); const n = Math.max(planSets(ex, selDay), (l.ex[k] || []).length); setRef(i, n); save(); redrawCard(i); }
   else if (a === 'savebody') {
     const kg = parseFloat($('#bkg').value.replace(',', '.')); const w = parseFloat($('#bw').value.replace(',', '.'));
     if (!(kg > 0) && !(w > 0)) return toast('Type a weight or a waist first.');
@@ -641,12 +714,106 @@ function download(blob, name) { const a = document.createElement('a'); a.href = 
 function exportData() { download(new Blob([JSON.stringify(DB, null, 1)], { type: 'application/json' }), `summer-shred-backup-${todayISO()}.json`); }
 function importFile(f) {
   if (!f) return; const r = new FileReader();
-  r.onload = () => { try { const d = JSON.parse(r.result); if (!d.logs || !d.body) throw 0; DB = d; DB.swaps = d.swaps || {}; DB.quick = d.quick || {}; DB.settings = Object.assign(blank().settings, d.settings || {}); save(); render(); toast('Backup restored.'); } catch (e) { toast('That file is not a Summer Shred backup.'); } };
+  r.onload = () => { try { const d = JSON.parse(r.result); if (!d.logs || !d.body) throw 0; DB = d; DB.swaps = d.swaps || {}; DB.quick = d.quick || {}; DB.exSwap = d.exSwap || {}; DB.exDefault = d.exDefault || {}; DB.custom = d.custom || []; buildHist(); DB.settings = Object.assign(blank().settings, d.settings || {}); save(); render(); toast('Backup restored.'); } catch (e) { toast('That file is not a Summer Shred backup.'); } };
   r.readAsText(f);
 }
+
+
+/* ---------- exercise library + swap sheet ---------- */
+const MUSCLES = ['chest', 'shoulders', 'triceps', 'lats', 'middle back', 'traps', 'biceps', 'forearms', 'quadriceps', 'hamstrings', 'glutes', 'adductors', 'abductors', 'calves', 'abdominals', 'lower back'];
+// main muscle of a plan exercise, from its name
+function appMuscle(n) {
+  const s = n.toLowerCase();
+  const rules = [[/adductor/, 'adductors'], [/abductor|abduction/, 'abductors'], [/hip thrust|kickback|glute/, 'glutes'], [/leg curl|romanian|nordic/, 'hamstrings'],
+    [/calf/, 'calves'], [/crunch|roll-out|rollout|leg raise|ab wheel/, 'abdominals'], [/leg extension|squat|leg press|hack|pendulum/, 'quadriceps'],
+    [/wrist/, 'forearms'], [/triceps|pushdown|dip/, 'triceps'], [/curl/, 'biceps'], [/lateral raise|shoulder press|reverse pec|rear delt|reverse fly/, 'shoulders'],
+    [/pulldown|pull-up|pullup/, 'lats'], [/row/, 'middle back'], [/shrug/, 'traps'], [/press|fly|pec deck|bench/, 'chest']];
+  for (const [re, m] of rules) if (re.test(s)) return m;
+  return '';
+}
+const norm = s => s.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const LIB = { list: null, loading: null };
+function appCatalog() {
+  const seen = new Map();
+  const add = (n, m, src) => { const k = norm(n); if (!seen.has(k)) seen.set(k, { n, m, src, k }); };
+  for (const sk of Object.keys(SESS)) for (const ex of SESS[sk].ex) add(ex.n, [appMuscle(ex.n)], 'plan');
+  for (const sk of Object.keys(QUICK)) for (const ex of QUICK[sk]) add(ex.n, [appMuscle(ex.n)], 'plan');
+  for (const c of DB.custom) add(c.n, c.m, 'mine');
+  for (const x of (LIB.list || [])) add(x[0], x[1], 'lib');
+  return [...seen.values()];
+}
+function loadLib() {
+  if (LIB.list) return Promise.resolve(LIB.list);
+  if (!LIB.loading) LIB.loading = fetch('lib/exercises.json?v=1').then(r => { if (!r.ok) throw 0; return r.json(); })
+    .then(j => (LIB.list = j.x)).catch(() => { LIB.loading = null; return null; });
+  return LIB.loading;
+}
+let sheet = null; // { i, scope }
+function openSheet(i) {
+  const ex = exFor(selDay)[i]; sheet = { i, scope: 'today', q: '' };
+  $('#sheet').hidden = false; document.body.style.overflow = 'hidden';
+  drawSheet();
+  loadLib().then(() => { if (sheet) drawSheet(true); });
+}
+function closeSheet() { sheet = null; $('#sheet').hidden = true; document.body.style.overflow = ''; }
+function drawSheet(keepInput) {
+  if (!sheet) return;
+  const s = selDay, k = sessFor(s); const planEx = planFor(s)[sheet.i]; const cur = exFor(s)[sheet.i];
+  const target = appMuscle(planEx.n); const all = appCatalog();
+  const q = norm(sheet.q || ''); const words = q ? q.split(' ') : [];
+  const pick = (n, note) => `<button class="pick${exKey(n) === exKey(cur.n) ? ' cur' : ''}" data-pick="${esc(n)}"><span>${esc(n)}</span>${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+  let body = '';
+  if (words.length) {
+    const hits = all.filter(x => words.every(w => x.k.includes(w) || (x.m || []).some(m => m.includes(w)))).slice(0, 40);
+    body += `<h4>Results</h4>${hits.length ? hits.map(x => pick(x.n, (x.m || []).filter(Boolean).join(', '))).join('') : '<p class="note">Nothing found. Add it as your own below.</p>'}`;
+  } else {
+    body += `<h4>From your plan</h4>${pick(planEx.n, 'plan exercise')}${pick(planEx.swap, 'listed alternative')}`;
+    const mine = DB.custom.filter(c => (c.m || []).includes(target));
+    if (mine.length) body += `<h4>Your exercises</h4>${mine.map(c => pick(c.n, c.m.join(', '))).join('')}`;
+    const same = all.filter(x => x.src !== 'mine' && (x.m || [])[0] === target && exKey(x.n) !== exKey(planEx.n) && exKey(x.n) !== exKey(planEx.swap));
+    body += `<h4>Same muscle: ${esc(target || 'similar')}</h4>${same.slice(0, 30).map(x => pick(x.n, x.src === 'plan' ? 'in your plan' : (x.m || []).slice(1).join(', '))).join('') || '<p class="note">Loading the library…</p>'}`;
+    if (!LIB.list) body += '<p class="note">Downloading the full library (one time, about 45 KB)…</p>';
+  }
+  body += `<h4>Not listed? Add your own</h4><div class="addown"><input id="ownName" placeholder="e.g. Single-arm cross-body pushdown" value="${esc(sheet.own || '')}"><select id="ownMus">${MUSCLES.map(m => `<option${m === target ? ' selected' : ''}>${m}</option>`).join('')}</select><button class="btn sea" data-act="addown">Add and use</button></div>`;
+  const inp = $('#sheetQ');
+  $('#sheetHead').innerHTML = `<div><div class="note">Swap for ${DOW[parse(s).getDay()]} · keeps ${planSets(planEx, s)} × ${esc(Array.isArray(planEx.reps) ? 'top set + back-offs' : planEx.reps)}, rest ${planEx.rest ? mmss(planEx.rest) : 'none'}</div><h3>${esc(cur.n)}</h3></div>`;
+  $('#sheetScope').innerHTML = `<button data-scope="today" aria-pressed="${sheet.scope === 'today'}">Just today</button><button data-scope="always" aria-pressed="${sheet.scope === 'always'}">Always for this slot</button>`;
+  $('#sheetBody').innerHTML = body;
+  if (!keepInput && inp) inp.value = sheet.q || '';
+}
+function pickExercise(name) {
+  const s = selDay, k = sessFor(s); const planEx = planFor(s)[sheet.i]; const ok = exKey(planEx.n);
+  if (sheet.scope === 'always') {
+    if (exKey(name) === ok) delete DB.exDefault[k + '|' + ok]; else DB.exDefault[k + '|' + ok] = name;
+    if (DB.exSwap[s]) { delete DB.exSwap[s][ok]; if (!Object.keys(DB.exSwap[s]).length) delete DB.exSwap[s]; }
+  } else {
+    const def = DB.exDefault[k + '|' + ok];
+    DB.exSwap[s] = DB.exSwap[s] || {};
+    if (exKey(name) === exKey(def || planEx.n)) delete DB.exSwap[s][ok]; else DB.exSwap[s][ok] = name;
+    if (!Object.keys(DB.exSwap[s]).length) delete DB.exSwap[s];
+  }
+  save(); const scope = sheet.scope; closeSheet(); render();
+  toast(scope === 'always' ? `${name} is now in your plan for every ${SESS[k].short} day.` : `${name} for today only.`);
+}
+$('#sheet').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) { if (e.target.id === 'sheet') closeSheet(); return; }
+  if (t.id === 'sheetClose') return closeSheet();
+  if (t.dataset.scope) { sheet.scope = t.dataset.scope; return drawSheet(true); }
+  if (t.dataset.pick) return pickExercise(t.dataset.pick);
+  if (t.dataset.act === 'addown') {
+    const n = ($('#ownName').value || '').trim().replace(/\s+/g, ' '); const m = $('#ownMus').value;
+    if (n.length < 3) return toast('Type the exercise name first.');
+    if (!DB.custom.some(c => exKey(c.n) === exKey(n))) DB.custom.push({ n, m: [m] });
+    return pickExercise(n);
+  }
+});
+$('#sheetQ').addEventListener('input', e => { if (!sheet) return; sheet.q = e.target.value; drawSheet(true); });
+$('#sheet').addEventListener('input', e => { if (e.target.id === 'ownName' && sheet) sheet.own = e.target.value; });
 
 /* ---------- boot ---------- */
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.tab; if (tab === 'today') selDay = todayISO(); render(); scrollTo(0, 0); });
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}));
+buildHist();
 render();
+PERF.ready = performance.now();
 if (timer) { playTrack(); showFull(false); loop(); }
