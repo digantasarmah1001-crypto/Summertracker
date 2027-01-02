@@ -67,6 +67,59 @@ const SESS = {
   ]},
   rest: { name: 'Rest day', short: 'Rest', img: 'img/rest.jpg?v=4', ex: [] },
 };
+
+/* Quick pump versions, about 30-45 min: fewest exercises that still hit every main muscle of the day,
+   2-3 hard sets close to failure, shorter rests, small muscles paired back to back. Same exercise names,
+   so "last time" and best sets carry over from the full sessions. */
+const PAIR = 'Pair with the next exercise: no rest between them, rest after both.';
+const QUICK = {
+  pushA: [
+    T('Incline machine or Smith press, 30°', '8–12', '1–2', 120, 'Incline dumbbell press', { sets: 3 }),
+    T('Flat machine chest press', '8–12', '0–1', 90, 'Flat dumbbell press', { sets: 2 }),
+    T('Pec deck', '10–15', '0–1', 0, 'Cable fly', { sets: 2, tip: PAIR }),
+    T('Cable or machine lateral raise', '12–20', '0–1', 60, 'Dumbbell lateral raise', { sets: 2 }),
+    T('Overhead cable triceps extension', '10–15', '0–1', 60, 'Dumbbell overhead extension', { sets: 3 }),
+  ],
+  quadsA: [
+    T('Adductor machine', '12–15', '1', 45, 'Cable adduction', { sets: 2 }),
+    T('Leg extension, leaning back', '10–15', '0–1', 60, 'Single-leg extension', { sets: 3 }),
+    T('Hack squat', '8–12', '0', 120, 'Pendulum squat', { sets: 2 }),
+    T('Standing calf raise', '10–15', '0–1', 60, 'Straight-knee raise on leg press', { sets: 2 }),
+  ],
+  pull: [
+    T('Lat pulldown', '8–12', '1–2', 90, 'Weighted pull-up', { sets: 3 }),
+    T('Chest-supported row machine', '8–12', '1–2', 90, 'Chest-supported dumbbell row', { sets: 3 }),
+    T('Cable lateral raise', '12–20', '0–1', 0, 'Machine lateral raise', { sets: 2, tip: PAIR }),
+    T('Machine or cable preacher curl', '8–12', '0–1', 60, 'Dumbbell preacher curl', { sets: 3 }),
+  ],
+  glutes: [
+    T('Hip thrust machine', '8–12', '1–2', 120, 'Barbell or Smith hip thrust', { sets: 3, tip: 'Ribs down, chin tucked, squeeze at the top. No arching.' }),
+    T('Seated leg curl', '8–12', '0–1', 75, 'Lying leg curl', { sets: 3 }),
+    T('Abductor machine', '12–20', '0–1', 0, 'Cable abduction', { sets: 2, tip: PAIR }),
+    T('Adductor machine', '12–15', '1', 60, 'Cable adduction', { sets: 2 }),
+  ],
+  pushB: [
+    T('Seated machine shoulder press', '8–12', '1–2', 120, 'Seated dumbbell press', { sets: 3 }),
+    T('Cable or machine lateral raise', '12–20', '0–1', 60, 'Dumbbell lateral raise', { sets: 3 }),
+    T('Flat machine chest press', '8–12', '1–2', 90, 'Flat dumbbell press', { sets: 2 }),
+    T('Triceps pushdown', '10–15', '0–1', 0, 'Dip machine', { sets: 2, tip: PAIR }),
+    T('Cable curl', '10–15', '1', 60, 'Dumbbell curl', { sets: 2 }),
+  ],
+  quadsB: [
+    T('Adductor machine', '12–15', '1', 45, 'Cable adduction', { sets: 2 }),
+    T('Leg extension, leaning back', '12–15', '0–1', 60, 'Single-leg extension', { sets: 3 }),
+    T('Pendulum squat', '8–12', '0–1', 120, 'Hack squat', { sets: 3, tip: 'As deep as you can: full depth hits glutes too.' }),
+    T('Straight-knee calf raise on leg press', '12–15', '0–1', 60, 'Standing calf raise', { sets: 2 }),
+  ],
+  arms: [
+    T('Incline dumbbell curl', '10–15', '1', 0, 'Cable curl', { sets: 2, tip: PAIR }),
+    T('Triceps pushdown, light', '12–20', '2–3', 60, 'Dip machine, light', { sets: 2 }),
+    T('Hammer curl', '10–15', '1', 0, 'Rope hammer curl', { sets: 2, tip: PAIR }),
+    T('Cable lateral raise', '15–20', '1–2', 60, 'Machine lateral raise', { sets: 2 }),
+    T('Hanging leg raise', '10–15', '1', 60, 'Captain\u2019s chair leg raise', { sets: 2 }),
+  ],
+};
+const exFor = s => (DB.quick && DB.quick[s] && QUICK[sessFor(s)]) || SESS[sessFor(s)].ex;
 const BY_DOW = ['rest', 'pushA', 'quadsA', 'pull', 'glutes', 'pushB', 'quadsB']; // 0 = Sunday
 const COLORS = { pushA: '#ff6b4a', pushB: '#ff6b4a', pull: '#2b4c7e', quadsA: '#0f8b8d', quadsB: '#0f8b8d', glutes: '#ffb627', rest: '#c9b79f', arms: '#d64f8a' };
 
@@ -128,11 +181,12 @@ const dayLine = k => LINES[[...k].reduce((a, c) => a + c.charCodeAt(0), 0) % LIN
 
 /* ---------- storage ---------- */
 const KEY = 'summer-shred-v1';
-const blank = () => ({ logs: {}, body: [], swaps: {}, settings: { sound: true, vibrate: true, notify: false, wake: true, time: '18:00', mins: 75 } });
+const blank = () => ({ logs: {}, body: [], swaps: {}, quick: {}, settings: { sound: true, vibrate: true, notify: false, wake: true, time: '18:00', mins: 75 } });
 let DB;
 try { DB = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { DB = blank(); }
 DB.settings = Object.assign(blank().settings, DB.settings || {});
 DB.swaps = DB.swaps || {};
+DB.quick = DB.quick || {};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { toast('Could not save. Storage is full.'); } };
 
 /* ---------- dates ---------- */
@@ -158,7 +212,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 const repsLabel = (ex, i) => Array.isArray(ex.reps) ? ex.reps[i] || ex.reps[ex.reps.length - 1] : ex.reps;
-function planSets(ex, s) { let n = ex.sets; if (isEaseIn(s)) n = Math.max(1, n - 1); if (isEasy(s)) n = Math.max(1, Math.ceil(n / 2)); return n; }
+function planSets(ex, s) { let n = ex.sets; if (DB.quick && DB.quick[s]) return n; if (isEaseIn(s)) n = Math.max(1, n - 1); if (isEasy(s)) n = Math.max(1, Math.ceil(n / 2)); return n; }
 const exKey = n => n.toLowerCase();
 
 function lastFor(name, beforeDate) {
@@ -240,12 +294,17 @@ function doSwap(a1, b1) {
 
 function viewToday() {
   const s = selDay; const k = sessFor(s); const S = SESS[k]; const L = DB.logs[s];
+  const EX = exFor(s); const isQ = !!(DB.quick[s] && QUICK[k]);
   const dd = parse(s);
-  const meta = `${DOW[dd.getDay()]} ${dd.getDate()} ${MON[dd.getMonth()].slice(0, 3)}${S.ex.length ? ` · ${S.ex.length} exercises` : ''}`;
+  const meta = `${DOW[dd.getDay()]} ${dd.getDate()} ${MON[dd.getMonth()].slice(0, 3)}${EX.length ? ` · ${EX.length} exercises` : ''}${isQ ? ' · Quick 30–45 min' : ''}`;
   let h = heroHTML(k, S.name, meta) + '<div class="wrap">';
   h += weekStrip(s) + phaseChips(s);
   h += `<div class="quote"><small>TODAY'S ORDERS</small>${esc(dayLine(s))}</div>`;
   h += swapHTML(s);
+  if (QUICK[k]) {
+    h += `<div class="row" style="margin:-2px 0 8px"><button class="chip${isQ ? ' hot' : ''}" data-act="quick" aria-pressed="${isQ}">⚡ Quick pump 30–45 min${isQ ? ' · on' : ''}</button></div>`;
+    if (isQ) h += `<div class="card qcard"><b>Quick pump.</b> Same muscles, fewer exercises: 2–3 hard sets each, close to failure, shorter rests. Exercises marked <b>pair</b> go back to back. Tap the chip again for the full session.</div>`;
+  }
   if (!S.ex.length) {
     h += `<div class="card rest-day"><h3>Rest. Recover. Grow.</h3><p class="sub">Walk, stretch, eat your protein (160–190 g). Log your weight in Progress.</p>
     <div class="row" style="justify-content:center"><button class="btn sea" data-go="prog">Log bodyweight</button>${isEasy(s) ? '' : '<button class="btn" data-act="arms">Optional arm day</button>'}</div>
@@ -254,7 +313,7 @@ function viewToday() {
   }
   if (S.optional && !(L && (L.start || doneCount(L)))) h += `<button class="btn ghost block" data-act="norest" style="margin-bottom:10px">Back to rest day</button>`;
   // session bar
-  const planned = S.ex.reduce((t, ex) => t + planSets(ex, s), 0);
+  const planned = EX.reduce((t, ex) => t + planSets(ex, s), 0);
   if (!L || !L.start) {
     h += `<button class="btn block" data-act="start">Start session</button><p class="note" style="text-align:center">Starts the clock and keeps your screen awake.</p>`;
   } else if (!L.end) {
@@ -262,7 +321,7 @@ function viewToday() {
   } else {
     h += `<div class="card row" style="justify-content:space-between"><div><div class="note">Done ${fmtTime(L.start)}–${fmtTime(L.end)}</div><div class="mono" style="font-size:20px;font-weight:600">${Math.round((L.end - L.start) / 60000)} min · ${doneCount(L)} sets</div></div><button class="btn ghost" data-act="reopen">Reopen</button></div>`;
   }
-  S.ex.forEach((ex, i) => {
+  EX.forEach((ex, i) => {
     const kk = exKey(ex.n); const n = planSets(ex, s);
     const logged = (L && L.ex[kk]) || [];
     const rows = Math.max(n, logged.length);
@@ -271,7 +330,7 @@ function viewToday() {
     const open = openInfo.has(i);
     const reps = Array.isArray(ex.reps) ? 'top 4–6, then 6–8' : ex.reps;
     h += `<article class="ex${alldone ? ' alldone' : ''}"><div class="exh"><span class="exnum">${alldone ? '✓' : i + 1}</span><div class="exinfo"><h3 class="exn">${esc(ex.n)}</h3>
-      <div class="ext">${n} × ${esc(reps)} · rest ${mmss(ex.rest)} · ${esc(ex.rir)} left</div></div>
+      <div class="ext">${n} × ${esc(reps)} · ${ex.rest ? 'rest ' + mmss(ex.rest) : 'pair, no rest'} · ${esc(ex.rir)} left</div></div>
       <button class="infob" data-act="info" data-ex="${i}" aria-expanded="${open}" aria-label="Tips and swap">i</button></div>`;
     if (open) h += `<div class="exmore">${ex.tip ? `<div>${esc(ex.tip)}</div>` : ''}<div><b>Swap</b>${esc(ex.swap)}</div>${last ? `<div><b>Last</b>${last.date.slice(8)}/${last.date.slice(5, 7)}: ${last.sets.map(x => `${x.w || 0}×${x.r || 0}`).join(', ')}</div>` : '<div><b>Last</b>nothing logged yet</div>'}</div>`;
     h += `<div class="sets"><div class="sethead"><span>Set</span><span>kg</span><span>Reps</span><span>Done</span></div>`;
@@ -307,7 +366,7 @@ function viewCal() {
   // selected day detail
   const s = calSel; const k = sessFor(s); const L = DB.logs[s]; const f = food(s); const d = parse(s);
   h += `<div class="card"><h3>${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}</h3>
-    <div class="kv"><span>Session</span><span>${esc(SESS[k].name)}</span></div>
+    <div class="kv"><span>Session</span><span>${esc(SESS[k].name)}${DB.quick[s] && QUICK[k] ? ' · Quick' : ''}</span></div>
     ${f ? `<div class="kv"><span>Food</span><span>${esc(isEasy(s) ? 'Maintenance (easy week)' : f[2])}</span></div>` : ''}
     ${L && L.start ? `<div class="kv"><span>Time</span><span>${fmtTime(L.start)}–${L.end ? fmtTime(L.end) : 'running'}${L.end ? ` · ${Math.round((L.end - L.start) / 60000)} min` : ''}</span></div>` : ''}
     ${L ? `<div class="kv"><span>Sets logged</span><span>${doneCount(L)}</span></div>` : ''}
@@ -411,7 +470,7 @@ function bind() {
   const gm = $('#gymMins'); if (gm) gm.onchange = () => { DB.settings.mins = Math.min(180, Math.max(30, +gm.value || 75)); save(); };
 }
 function setRef(i, j) {
-  const L = getLog(selDay); const ex = SESS[sessFor(selDay)].ex[i]; const k = exKey(ex.n);
+  const L = getLog(selDay); const ex = exFor(selDay)[i]; const k = exKey(ex.n);
   L.ex[k] = L.ex[k] || []; while (L.ex[k].length <= j) L.ex[k].push({ w: '', r: '', done: false });
   return L.ex[k][j];
 }
@@ -430,17 +489,18 @@ function act(a, b) {
     s.done = !s.done;
     const l = getLog(selDay); if (!l.start) { l.start = Date.now(); wake(true); }
     save();
-    if (s.done) { const ex = SESS[sessFor(selDay)].ex[i]; startTimer(ex.rest, ex.n); }
+    if (s.done) { const ex = exFor(selDay)[i]; if (ex.rest > 0) startTimer(ex.rest, ex.n); else toast('Straight into the next exercise.'); }
     render();
   }
   else if (a === 'info') { const i = +b.dataset.ex; openInfo.has(i) ? openInfo.delete(i) : openInfo.add(i); render(); }
-  else if (a === 'rmset') { const i = +b.dataset.ex; const ex = SESS[sessFor(selDay)].ex[i]; const k = exKey(ex.n); const l = getLog(selDay); if ((l.ex[k] || []).length > planSets(ex, selDay)) { l.ex[k].pop(); save(); render(); } }
+  else if (a === 'rmset') { const i = +b.dataset.ex; const ex = exFor(selDay)[i]; const k = exKey(ex.n); const l = getLog(selDay); if ((l.ex[k] || []).length > planSets(ex, selDay)) { l.ex[k].pop(); save(); render(); } }
+  else if (a === 'quick') { DB.quick[selDay] = !DB.quick[selDay]; if (!DB.quick[selDay]) delete DB.quick[selDay]; save(); render(); }
   else if (a === 'arms') { DB.swaps[selDay] = 'arms'; save(); render(); }
   else if (a === 'norest') { delete DB.swaps[selDay]; save(); render(); }
   else if (a === 'swapopen') { swapOpen = !swapOpen; render(); }
   else if (a === 'swapto') doSwap(selDay, b.dataset.to);
   else if (a === 'swapreset') { weekDays(selDay).forEach(d => { if (!dayHasWork(d)) delete DB.swaps[d]; }); swapOpen = false; save(); render(); toast('Week back to the normal plan.'); }
-  else if (a === 'addset') { const i = +b.dataset.ex; const ex = SESS[sessFor(selDay)].ex[i]; const k = exKey(ex.n); const l = getLog(selDay); const n = Math.max(planSets(ex, selDay), (l.ex[k] || []).length); setRef(i, n); save(); render(); }
+  else if (a === 'addset') { const i = +b.dataset.ex; const ex = exFor(selDay)[i]; const k = exKey(ex.n); const l = getLog(selDay); const n = Math.max(planSets(ex, selDay), (l.ex[k] || []).length); setRef(i, n); save(); render(); }
   else if (a === 'savebody') {
     const kg = parseFloat($('#bkg').value.replace(',', '.')); const w = parseFloat($('#bw').value.replace(',', '.'));
     if (!(kg > 0) && !(w > 0)) return toast('Type a weight or a waist first.');
@@ -581,7 +641,7 @@ function download(blob, name) { const a = document.createElement('a'); a.href = 
 function exportData() { download(new Blob([JSON.stringify(DB, null, 1)], { type: 'application/json' }), `summer-shred-backup-${todayISO()}.json`); }
 function importFile(f) {
   if (!f) return; const r = new FileReader();
-  r.onload = () => { try { const d = JSON.parse(r.result); if (!d.logs || !d.body) throw 0; DB = d; DB.swaps = d.swaps || {}; DB.settings = Object.assign(blank().settings, d.settings || {}); save(); render(); toast('Backup restored.'); } catch (e) { toast('That file is not a Summer Shred backup.'); } };
+  r.onload = () => { try { const d = JSON.parse(r.result); if (!d.logs || !d.body) throw 0; DB = d; DB.swaps = d.swaps || {}; DB.quick = d.quick || {}; DB.settings = Object.assign(blank().settings, d.settings || {}); save(); render(); toast('Backup restored.'); } catch (e) { toast('That file is not a Summer Shred backup.'); } };
   r.readAsText(f);
 }
 

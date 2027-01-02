@@ -113,6 +113,8 @@ h3{font-family:var(--display);font-weight:800;font-size:20px;text-transform:uppe
 .swapbtn small{font-family:var(--mono);font-size:10px;color:var(--muted)}
 .swapbtn:disabled{opacity:.45}
 button.chip[aria-expanded="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.qcard{font-size:14px;background:#fff3e0;border-color:#ffd8a8;padding:12px 14px}
+button.chip.hot{background:var(--coral);color:#fff;border-color:var(--coral)}
 .sessbar{position:sticky;top:0;z-index:20;display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--ink);color:#fff;border-radius:0 0 16px 16px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;margin:0 -14px 10px}
 .sessbar .mono{font-size:24px;font-weight:600}
 .sessbar .note{color:#c9d2e3}
@@ -223,6 +225,6 @@ nav.tabs button[aria-selected="true"]{color:var(--coral)}
   <button role="tab" data-tab="more" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>More</button>
 </nav>
 <audio id="restAudio" preload="auto" playsinline></audio>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
