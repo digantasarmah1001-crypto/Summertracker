@@ -4,7 +4,7 @@ A phone app (PWA) for the summer plan: today's session, set logging, a rest time
 and a lock-screen countdown, a training calendar, bodyweight and waist tracking, and backups.
 All data stays on your phone.
 
-**Open it:** https://digantasarmah1001-crypto.github.io/Summertracker/
+**Open it:** https://summertracker.digantasarmah1001.workers.dev/
 
 ## Install
 - **iPhone:** open the link in Safari, tap Share, then Add to Home Screen.
